@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KURO PANEL v2.5</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"/>
+
+<style>
+body{margin:0;background:#000;color:#fff;font-family:sans-serif}
+.glass{background:rgba(15,15,25,.95);border-radius:26px;border:1px solid rgba(139,92,246,.3);padding:22px}
+.input{background:#111827;border:1px solid #7c3aed;color:#fff;padding:14px;border-radius:16px;width:100%}
+.btn{background:linear-gradient(135deg,#7c3aed,#ec4899);padding:16px;border-radius:20px;font-weight:800;border:none}
+.page{display:none}
+.page.active{display:block}
+.tab-bar{position:fixed;bottom:12px;left:12px;right:12px;height:70px;background:#0b0b18;border-radius:22px;display:flex;justify-content:space-around;align-items:center}
+.tab{color:#888;font-size:12px;text-align:center;width:25%}
+.tab.active{color:#a855f7}
+.tab i{font-size:22px}
+</style>
+</head>
+
+<body>
+
+<!-- AUTH -->
+<div id="auth" class="min-h-screen flex items-center justify-center p-6">
+<div class="w-full max-w-md text-center">
+<h1 class="text-4xl font-bold text-purple-400">KURO PANEL</h1>
+
+<div class="glass space-y-4">
+<input id="loginUser" class="input" placeholder="Username">
+<input id="loginPass" type="password" class="input" placeholder="Password">
+<button class="btn w-full" onclick="login()">LOGIN</button>
+<p id="loginErr" class="text-red-500 hidden">Invalid / Expired Account</p>
+</div>
+</div>
+</div>
+
+<!-- APP -->
+<div id="app" class="hidden">
+
+<div class="fixed top-0 left-0 right-0 p-4 bg-black/80 flex justify-between items-center z-50">
+<div>
+<h2 id="hUser" class="text-xl font-bold"></h2>
+<span id="hRole" class="text-xs bg-green-600 px-3 py-1 rounded-full"></span>
+</div>
+<div class="flex gap-2">
+<button id="adminBtn" class="hidden" onclick="openUsers()">
+<i class="fas fa-user-cog text-xl"></i>
+</button>
+<button id="keyEditBtn" class="hidden" onclick="openKeyEdit()">
+<i class="fas fa-key text-xl"></i>
+</button>
+</div>
+</div>
+
+<div class="pt-24 pb-28">
+
+<!-- HOME -->
+<div id="home" class="page active p-4">
+<div class="glass space-y-2">
+<p>Account Expiry: <b id="accExp"></b></p>
+<p>Days Left: <b id="daysLeft"></b></p>
+<hr class="border-purple-500">
+<h3 class="text-purple-400 font-bold">Key History</h3>
+<div id="keyHistory" class="text-sm"></div>
+</div>
+</div>
+
+<!-- CREATE KEY -->
+<div id="create" class="page p-4">
+<div class="glass space-y-3">
+
+<select id="game" class="input">
+<option>FREE FIRE</option>
+<option>BGMI</option>
+<option>PUBG</option>
+<option>CODM</option>
+</select>
+
+<select id="duration" class="input">
+<option value="1|1">1 Day</option>
+<option value="7|5">7 Days</option>
+<option value="30|15">30 Days</option>
+</select>
+
+<button class="btn w-full" onclick="genKey()">GENERATE KEY</button>
+
+<div class="flex gap-2">
+<input id="keyBox" class="input text-center font-bold" readonly>
+<button onclick="copyKey()" class="btn" style="padding:14px 18px">
+<i class="fas fa-copy"></i>
+</button>
+</div>
+
+</div>
+</div>
+
+<!-- USER CREATE -->
+<div id="users" class="page p-4">
+<div class="glass space-y-3">
+<input id="newUser" class="input" placeholder="Username">
+<input id="newPass" class="input" placeholder="Password">
+
+<select id="newRole" class="input">
+<option>RESELLER</option>
+<option>ADMIN</option>
+<option>OWNER</option>
+</select>
+
+<input id="newCredits" class="input" placeholder="Credits">
+
+<select id="newExpiry" class="input">
+<option value="60">60 Days</option>
+<option value="90">90 Days</option>
+<option value="120">120 Days</option>
+</select>
+
+<button class="btn w-full" onclick="createUser()">CREATE USER</button>
+</div>
+</div>
+
+<!-- KEY EDIT -->
+<div id="keyEdit" class="page p-4">
+<div class="glass space-y-3">
+<h3 class="text-purple-400 font-bold text-center">Key Management</h3>
+
+<select id="selectUserKeys" class="input">
+<option disabled selected>Select User</option>
+</select>
+
+<div id="userKeysList" class="space-y-2 max-h-60 overflow-y-auto"></div>
+</div>
+</div>
+
+<!-- PROFILE -->
+<div id="profile" class="page p-4">
+<div class="glass text-center space-y-2">
+<p>User: <b id="pUser"></b></p>
+<p>Role: <b id="pRole"></b></p>
+<p>Credits: <b id="pCredits"></b></p>
+<button class="btn w-full bg-red-600" onclick="logout()">LOGOUT</button>
+</div>
+</div>
+
+</div>
+
+<div class="tab-bar">
+<div class="tab active" onclick="show('home',this)">Home</div>
+<div class="tab" onclick="show('create',this)">Create</div>
+<div class="tab" onclick="show('profile',this)">Profile</div>
+</div>
+
+<script>
+const DAY=86400000;
+const DEFAULT_USERS={
+admin:{pass:"admin123",role:"OWNER",credits:99999,expiry:Date.now()+365*DAY,keys:[]}
+};
+if(!localStorage.kuro_users) localStorage.kuro_users=JSON.stringify(DEFAULT_USERS);
+
+let currentUser;
+const users=()=>JSON.parse(localStorage.kuro_users);
+const save=u=>localStorage.kuro_users=JSON.stringify(u);
+
+function login(){
+const u=users()[loginUser.value];
+if(!u||u.pass!==loginPass.value||Date.now()>u.expiry){
+loginErr.classList.remove("hidden");return;
+}
+currentUser={name:loginUser.value,...u};
+start();
+}
+
+function start(){
+auth.classList.add("hidden");
+app.classList.remove("hidden");
+hUser.textContent=currentUser.name;
+hRole.textContent=currentUser.role;
+pUser.textContent=currentUser.name;
+pRole.textContent=currentUser.role;
+pCredits.textContent=currentUser.credits;
+
+if(currentUser.role==="OWNER"){
+adminBtn.classList.remove("hidden");
+keyEditBtn.classList.remove("hidden");
+}
+
+// Load keys from localStorage to persist history
+const allUsers = users();
+currentUser.keys = allUsers[currentUser.name].keys || [];
+updateHome();
+}
+
+// Show key history with real-time expiry
+function updateHome(){
+const now = Date.now();
+accExp.textContent = new Date(currentUser.expiry).toDateString();
+daysLeft.textContent = Math.max(0, Math.ceil((currentUser.expiry-now)/DAY));
+
+if(!currentUser.keys || currentUser.keys.length===0){
+keyHistory.innerHTML="No Keys";
+return;
+}
+
+keyHistory.innerHTML=currentUser.keys.map(k=>{
+const status = now > k.exp ? "❌ Expired" : "✅ Active";
+return `${k.key} | Exp: ${new Date(k.exp).toDateString()} | ${status}`;
+}).join("<br>");
+}
+
+// Auto-refresh key statuses every second
+setInterval(() => {
+if(currentUser && currentUser.keys) updateHome();
+}, 1000);
+
+function genKey(){
+const [days,cost] = duration.value.split("|").map(Number);
+if(currentUser.credits<cost) return alert("No credits");
+const exp = Date.now()+days*DAY;
+const key = `${game.value}-KURO-${Math.random().toString(36).slice(2,10).toUpperCase()}`;
+
+currentUser.credits -= cost;
+currentUser.keys.push({key,exp});
+
+// Save to localStorage
+const us = users();
+us[currentUser.name] = currentUser;
+save(us);
+
+keyBox.value = key;
+pCredits.textContent = currentUser.credits;
+updateHome();
+}
+
+function copyKey(){
+const k = keyBox.value;
+if(!k) return alert("No key");
+navigator.clipboard.writeText(k).then(()=>alert("Key Copied ✅"));
+}
+
+function createUser(){
+const exp = Date.now()+Number(newExpiry.value)*DAY;
+const us = users();
+us[newUser.value] = {pass:newPass.value,role:newRole.value,credits:+newCredits.value,expiry:exp,keys:[]};
+save(us);
+alert("User Created");
+}
+
+function show(id,e){
+document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+document.getElementById(id).classList.add("active");
+document.querySelectorAll(".tab").forEach(t=>t.classList.remove("active"));
+if(e)e.classList.add("active");
+}
+
+function openUsers(){show('users',document.querySelectorAll('.tab')[0]);}
+function logout(){location.reload();}
+
+/* -------- KEY EDIT -------- */
+function openKeyEdit(){
+show('keyEdit');
+populateUsersForKeyEdit();
+}
+
+function populateUsersForKeyEdit(){
+const userSelect = document.getElementById('selectUserKeys');
+userSelect.innerHTML = '<option disabled selected>Select User</option>';
+const allUsers = users();
+Object.keys(allUsers).forEach(u=>{
+const option = document.createElement('option');
+option.value = u;
+option.textContent = u;
+userSelect.appendChild(option);
+});
+document.getElementById('userKeysList').innerHTML = '';
+}
+
+document.getElementById('selectUserKeys').addEventListener('change', function(){
+const username = this.value;
+const us = users();
+const userKeys = us[username].keys || [];
+const container = document.getElementById('userKeysList');
+container.innerHTML = '';
+
+if(userKeys.length === 0){
+container.innerHTML = 'No keys';
+return;
+}
+
+userKeys.forEach((k,i)=>{
+const div = document.createElement('div');
+div.className = 'flex items-center gap-2';
+
+const keyLabel = document.createElement('span');
+const now = Date.now();
+const status = now > k.exp ? "❌ Expired" : "✅ Active";
+keyLabel.innerHTML = `${k.key} | Exp: ${new Date(k.exp).toDateString()} | ${status}`;
+
+const inputDate = document.createElement('input');
+inputDate.type = 'date';
+inputDate.className = 'input text-black text-sm';
+inputDate.value = new Date(k.exp).toISOString().slice(0,10);
+
+const btn = document.createElement('button');
+btn.className = 'btn text-sm px-2 py-1';
+btn.textContent = 'Update';
+btn.onclick = ()=>{
+const newExp = new Date(inputDate.value).getTime();
+us[username].keys[i].exp = newExp;
+save(us);
+if(username === currentUser.name) currentUser.keys = us[username].keys;
+populateUsersForKeyEdit();
+updateHome();
+alert('Key expiry updated!');
+};
+
+div.appendChild(keyLabel);
+div.appendChild(inputDate);
+div.appendChild(btn);
+container.appendChild(div);
+});
+});
+</script>
+</body>
+</html>
